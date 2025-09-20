@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Content Assistant</title>
+
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(to right, #f1f3f5, #ffffff);
+      color: #212529;
+      padding-bottom: 60px;
+      transition: background 0.3s ease;
+    }
+
+    .card {
+      border-radius: 20px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.05);
+      padding: 2.5rem;
+      background-color: #fff;
+    }
+
+    h1, h2, h5 {
+      font-weight: 700;
+      color: #0d6efd;
+    }
+
+    .btn-custom {
+      background-color: #0d6efd;
+      color: #fff;
+      font-weight: 600;
+      padding: 0.6rem 1.4rem;
+      border-radius: 10px;
+      transition: all 0.3s ease-in-out;
+    }
+
+    .btn-custom:hover {
+      background-color: #0b5ed7;
+      transform: scale(1.04);
+    }
+
+    .form-control {
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      font-size: 1rem;
+    }
+
+    pre {
+      background-color: #f8f9fa;
+      padding: 1rem;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border: 1px solid #dee2e6;
+    }
+   
+#spinner {
+  display: none;
+}
+
+    #analyzedImage {
+      border-radius: 16px;
+      margin-top: 1rem;
+      max-height: 400px;
+      object-fit: contain;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+      transition: all 0.4s ease-in-out;
+    }
+
+    .footer-note {
+      font-size: 0.85rem;
+      color: #6c757d;
+      text-align: center;
+      margin-top: 60px;
+    }
+
+    @media (max-width: 576px) {
+      h2 {
+        font-size: 1.4rem;
+      }
+
+      .btn-custom {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container py-5">
+
+    <!-- Analyze Card -->
+    <div class="card mb-4 mx-auto" style="max-width: 720px;">
+      <h2 class="mb-4 text-center">🔍 Analyze an Image</h2>
+
+      <!-- Input -->
+      <div class="mb-3">
+        <input type="text" class="form-control" id="imgUrl" placeholder="Paste a public image URL here..." />
+      </div>
+
+      <!-- File Upload -->
+      <div class="mb-3">
+        <input type="file" class="form-control" id="fileInput" accept="image/*" />
+      </div>
+
+      <!-- Analyze Button -->
+      <div class="d-grid gap-2 d-sm-flex justify-content-sm-start mb-4">
+        <button class="btn btn-custom" onclick="analyzeImage()">Analyze</button>
+      </div>
+
+      <!-- Image Preview -->
+      <div id="imageContainer" class="text-center">
+        <img id="analyzedImage" class="img-fluid d-none" src="" alt="Analyzed Image" />
+      </div>
+
+      <!-- Spinner -->
+      <div id="spinner" class="text-center">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Analyzing...</span>
+        </div>
+      </div>
+
+      <!-- Output -->
+      <div class="mt-4">
+        <pre id="analyzeResult">Awaiting analysis...</pre>
+        <pre id="jsonOutput" class="mt-3">JSON will appear here...</pre>
+
+        <button class="btn btn-sm btn-outline-secondary" onclick="copyResults()">📋 Copy Results</button>
+        <div id="tagFilters" class="mt-3"></div>
+      </div>
+    </div>
+
+    <!-- History Section -->
+    <div class="card mt-5 mx-auto" style="max-width: 720px;">
+      <h5 class="mb-3">🕓 Recent Analyses</h5>
+      <ul id="historyList" class="list-group list-group-flush small">
+        <!-- JS will populate -->
+      </ul>
+    </div>
+
+    <!-- Back Button -->
+    <div class="text-center mt-4">
+      <a href="/" class="btn btn-outline-secondary px-4 py-2 rounded-pill">
+        ⬅️ Back to Home
+      </a>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="toastCopied" class="toast align-items-center text-bg-success" role="alert">
+      <div class="d-flex">
+        <div class="toast-body">✅ Copied to clipboard!</div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- JavaScript Logic -->
+  <script>
+  const imgUrl = document.getElementById("imgUrl");
+  const analyzedImage = document.getElementById("analyzedImage");
+  const analyzeResult = document.getElementById("analyzeResult");
+  const jsonOutput = document.getElementById("jsonOutput");
+  const spinner = document.getElementById("spinner");
+  const tagFilters = document.getElementById("tagFilters");
+  const fileInput = document.getElementById("fileInput");
+  const historyList = document.getElementById("historyList");
+  let history = [];
+
+  async function analyzeImage() {
+    const url = imgUrl.value.trim();
+    const file = fileInput.files[0];
+
+    if (!url && !file) {
+      alert("⚠️ Please enter a valid URL or upload an image.");
+      return;
+    }
+
+    analyzedImage.classList.add("d-none");
+    analyzeResult.innerText = "🔄 Analyzing...";
+    jsonOutput.innerText = "";
+    spinner.style.display = "block";
+
+    try {
+      let payload = {};
+
+      if (url) {
+        payload.url = url;
+        analyzedImage.src = url;
+        analyzedImage.classList.remove("d-none");
+
+        const response = await fetch("/api/analyze-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        renderResults(data, url);
+
+      } else {
+        const reader = new FileReader();
+        reader.onloadend = async function () {
+          const base64data = reader.result;
+          payload.base64 = base64data;
+          analyzedImage.src = base64data;
+          analyzedImage.classList.remove("d-none");
+
+          const response = await fetch("/api/analyze-image", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          const data = await response.json();
+          renderResults(data, base64data);
+        };
+        reader.readAsDataURL(file);
+        return; // Don't continue outside the reader block
+      }
+    } catch (error) {
+      analyzeResult.innerText = "❌ Failed to analyze image.";
+      jsonOutput.innerText = error.toString();
+    } finally {
+      spinner.style.display = "none";
+      imgUrl.value = "";
+      fileInput.value = "";
+    }
+  }
+
+  function renderResults(data, src) {
+    const desc = data?.description || {};
+    const caption = desc?.captions?.[0]?.text || "No caption found.";
+    const tags = desc?.tags || [];
+
+    analyzeResult.innerText = `📝 Caption: ${caption}\n🏷️ Tags: ${tags.join(", ")}`;
+    jsonOutput.innerText = JSON.stringify(data, null, 2);
+    renderTags(tags);
+    updateHistory(src, caption);
+  }
+
+  function renderTags(tags) {
+    tagFilters.innerHTML = tags.map(tag =>
+      `<button class="btn btn-sm btn-outline-primary m-1">${tag}</button>`
+    ).join('');
+  }
+
+  function copyResults() {
+    navigator.clipboard.writeText(analyzeResult.innerText).then(() => {
+      const toast = new bootstrap.Toast(document.getElementById("toastCopied"));
+      toast.show();
+    });
+  }
+
+  function updateHistory(url, caption) {
+    history.unshift({ url, caption });
+    if (history.length > 5) history.pop();
+
+    historyList.innerHTML = history.map(item =>
+      `<li class="list-group-item d-flex align-items-center">
+        <img src="${item.url}" style="height:40px;width:auto;margin-right:10px;border-radius:4px;">
+        ${item.caption}
+      </li>`
+    ).join('');
+  }
+
+  fileInput.addEventListener("change", function () {
+    const file = this.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      imgUrl.value = "";
+      analyzedImage.src = e.target.result;
+      analyzedImage.classList.remove("d-none");
+    };
+    reader.readAsDataURL(file);
+  });
+</script>
+</body>
+</html>

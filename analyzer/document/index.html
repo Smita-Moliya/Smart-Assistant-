@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Azure Document Intelligence</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(to right, #f1f3f5, #ffffff);
+      color: #212529;
+      padding-bottom: 60px;
+    }
+    .card {
+      border-radius: 20px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.05);
+      padding: 2.5rem;
+      background-color: #fff;
+    }
+    h1, h2 {
+      font-weight: 700;
+      color: #0d6efd;
+    }
+    .btn-custom {
+      background-color: #0d6efd;
+      color: #fff;
+      font-weight: 600;
+      padding: 0.6rem 1.4rem;
+      border-radius: 10px;
+      transition: all 0.3s ease-in-out;
+    }
+    .btn-custom:hover {
+      background-color: #0b5ed7;
+      transform: scale(1.04);
+    }
+    .form-control {
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      font-size: 1rem;
+    }
+    .field-label {
+      font-weight: 600;
+    }
+    .confidence {
+      font-size: 0.9em;
+      color: #6c757d;
+    }
+    pre {
+      background-color: #f8f9fa;
+      padding: 1rem;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border: 1px solid #dee2e6;
+    }
+    #output, #docPreview {
+      display: none;
+    }
+    .back-btn {
+      margin-top: 2.5rem;
+    }
+    @media (max-width: 576px) {
+      h2 {
+        font-size: 1.4rem;
+      }
+      .btn-custom {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container py-5">
+    <div class="card mx-auto" style="max-width: 720px;">
+      <h2 class="mb-4 text-center">📄 Smart Text Extractor</h2>
+      <div class="mb-3">
+        <input type="file" id="fileInput" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.tiff" />
+      </div>
+      <img id="docPreview" class="img-fluid my-3" style="max-height: 300px; border-radius: 10px;" />
+      <div class="d-grid gap-2 d-sm-flex justify-content-sm-start mb-4">
+        <button class="btn btn-custom" onclick="upload()">Extract</button>
+        <button class="btn btn-outline-secondary" onclick="clearForm()">Clear</button>
+      </div>
+      <p class="text-muted text-center">Supported formats: PDF, PNG, JPG, JPEG, TIFF</p>
+      <p class="text-muted text-center">Max file size: 10 MB</p>
+      <div id="spinner" class="text-center my-3 d-none">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Loading...</span>
+        </div>
+      </div>
+      <div id="output" class="mt-4"></div>
+      <button class="btn btn-sm btn-outline-primary mt-3" onclick="downloadResult()">⬇️ Download Result</button>
+    </div>
+    <div class="text-center back-btn">
+      <a href="/" class="btn btn-outline-secondary px-4 py-2 rounded-pill">⬅️ Back to Home</a>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    async function upload() {
+      const fileInput = document.getElementById('fileInput');
+      const file = fileInput.files[0];
+      const outputDiv = document.getElementById('output');
+      const spinner = document.getElementById('spinner');
+
+      if (!file) return alert("⚠️ Please select a file to upload.");
+      if (file.size > 10 * 1024 * 1024) return alert("⚠️ File size exceeds 10 MB limit.");
+
+      if (["image/png", "image/jpeg"].includes(file.type)) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const img = document.getElementById('docPreview');
+          img.src = e.target.result;
+          img.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+      }
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      spinner.classList.remove('d-none');
+      outputDiv.style.display = 'block';
+      outputDiv.innerHTML = "<em>⏳ Analyzing document...</em>";
+
+      try {
+        const res = await fetch('/api/analyze-document', { method: 'POST', body: formData });
+        const result = await res.json();
+        displayResult(result);
+      } catch (err) {
+        outputDiv.innerHTML = `<div class="alert alert-danger">❌ Failed to parse response from server.</div>`;
+      } finally {
+        spinner.classList.add('d-none');
+      }
+    }
+
+    function displayResult(data) {
+      const container = document.getElementById('output');
+      container.innerHTML = "";
+      container.style.display = 'block';
+
+      if (data.error) {
+        let message = "❌ An error occurred.";
+        try {
+          const errorJson = typeof data.message === 'string' ? JSON.parse(data.message) : data.message;
+          const innerCode = errorJson?.error?.innererror?.code || errorJson?.innererror?.code;
+          message = innerCode === "InvalidContent" ? "❌ The uploaded file is corrupted or in an unsupported format." :
+            `❌ Azure Error: ${innerCode || "Unknown"} - ${errorJson?.error?.message || errorJson?.message || data.message}`;
+        } catch {
+          if (typeof data.message === 'string') message = `❌ ${data.message}`;
+        }
+        container.innerHTML = `<div class="alert alert-danger">${message}</div>`;
+        return;
+      }
+
+      const pages = data.analyzeResult?.pages || [];
+      const documents = data.analyzeResult?.documents || [];
+      let html = "";
+
+      if (pages.length > 0) {
+        html += `<h4 class="mb-3">📄 Document Text</h4>`;
+        pages.forEach((page, idx) => {
+          html += `<div class="mb-4"><h5 class="text-primary">Page ${idx + 1}</h5><div class="border-start border-3 ps-3">`;
+          html += page.lines.map(line => `<p>${line.content.trim()}</p>`).join("");
+          html += `</div></div>`;
+        });
+      }
+
+      if (documents.length > 0) {
+        html += `<h4 class="mt-4">📑 Extracted Fields</h4>`;
+        documents.forEach((doc, i) => {
+          html += `<div><strong>Document ${i + 1}</strong> <span class="text-muted">(${doc.docType || 'unknown'})</span></div>`;
+          for (const [key, value] of Object.entries(doc.fields || {})) {
+            const conf = (value.confidence * 100).toFixed(1);
+            html += `<div class="mb-2"><span class="field-label">${key}</span>: ${value.content || value.value || '(no content)'} <span class="confidence">(Confidence: ${conf}%)</span></div>`;
+          }
+        });
+      }
+
+      container.innerHTML = html || `<p class="text-muted">No content was extracted from the document.</p>`;
+    }
+
+    function clearForm() {
+      document.getElementById("fileInput").value = "";
+      document.getElementById("output").innerHTML = "";
+      document.getElementById("output").style.display = "none";
+      document.getElementById("docPreview").style.display = "none";
+    }
+
+    function downloadResult() {
+      const content = document.getElementById('output').innerText;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "extracted_data.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

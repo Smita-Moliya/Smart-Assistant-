@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Text to Image Generator</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #eaf2ff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    .container {
+      background: white;
+      padding: 40px 30px;
+      border-radius: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      text-align: center;
+      width: 100%;
+      max-width: 450px;
+    }
+
+    h1 {
+      font-size: 24px;
+      margin-bottom: 20px;
+      color: #1d3557;
+    }
+
+    input[type="text"] {
+      padding: 12px 16px;
+      width: 100%;
+      max-width: 350px;
+      font-size: 16px;
+      border: 2px solid #ccc;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+
+    button {
+      padding: 12px 24px;
+      background-color: #3366ff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:hover {
+      background-color: #003d99;
+    }
+
+    .back-button {
+      margin-top: 20px;
+      text-decoration: none;
+      color: #3366ff;
+      font-weight: bold;
+      display: inline-block;
+      font-size: 14px;
+    }
+
+    .back-button:hover {
+      text-decoration: underline;
+    }
+
+    #result {
+      margin-top: 20px;
+      max-width: 100%;
+      border-radius: 12px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+      opacity: 0;
+      transition: opacity 0.5s ease;
+    }
+
+    #result.loaded {
+      opacity: 1;
+    }
+
+    #loading {
+      margin-top: 15px;
+      display: none;
+      font-size: 14px;
+      color: #555;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 3px solid #ccc;
+      border-top: 3px solid #3366ff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    #output img {
+      max-width: 100%;
+      border-radius: 12px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+      margin-bottom: 10px;
+    }
+
+    #download {
+      display: inline-block;
+      margin-top: 10px;
+      color: #3366ff;
+      font-weight: bold;
+      font-size: 14px;
+      text-decoration: none;
+    }
+
+    #download:hover {
+      text-decoration: underline;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Text to Image Generator</h1>
+    <input type="text" id="prompt" placeholder="Describe your image..." />
+
+    <div style="display: flex; justify-content: center;">
+      <button onclick="generateImage()">🎨 Generate</button>
+    </div>
+
+    <div id="loading">
+      <span class="spinner"></span> Generating...
+    </div>
+
+    <div id="output" style="margin-top: 20px; text-align: center;">
+      <img id="result" src="" alt="Generated Image" />
+      <br>
+      <a id="download" class="back-button" style="display:none;" download="generated.png">⬇️ Download Image</a>
+    </div>
+
+    <div>
+      <a href="/" class="back-button">← Back to Home</a>
+    </div>
+  </div>
+
+  <script>
+    window.onload = () => {
+      document.getElementById("prompt").focus();
+
+      document.getElementById("prompt").addEventListener("keypress", function (e) {
+        if (e.key === "Enter") {
+          generateImage();
+        }
+      });
+    };
+
+    async function generateImage() {
+      const prompt = document.getElementById("prompt").value.trim();
+      const loading = document.getElementById("loading");
+      const result = document.getElementById("result");
+      const download = document.getElementById("download");
+
+      if (!prompt) {
+        alert("Please enter a prompt.");
+        return;
+      }
+
+      loading.style.display = "block";
+      result.src = "";
+      result.classList.remove("loaded");
+      download.style.display = "none";
+      download.href = "";
+
+      try {
+        const res = await fetch("/api/generate-image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt })
+        });
+
+        const data = await res.json();
+        loading.style.display = "none";
+
+        if (res.ok && data.b64_image) {
+          const base64Image = "data:image/png;base64," + data.b64_image;
+          const tempImg = new Image();
+          tempImg.crossOrigin = "anonymous";
+          tempImg.src = base64Image;
+
+          tempImg.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = tempImg.width;
+            canvas.height = tempImg.height;
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(tempImg, 0, 0);
+
+// Draw blue bookmark rectangle
+
+
+// Draw white text inside
+ctx.fillStyle = "white";
+ctx.font = "bold 12px Arial";
+ctx.textAlign = "right";
+ctx.fillText("BY SMITA", canvas.width - 5, 20); // Padding from right and top
+
+            const finalImage = canvas.toDataURL("image/png");
+            result.src = finalImage;
+            download.href = finalImage;
+            result.classList.add("loaded");
+            download.style.display = "inline-block";
+          };
+        } else {
+          alert("❌ Failed to generate image.\n" + (data.details || data.error || "No error details."));
+        }
+      } catch (err) {
+        loading.style.display = "none";
+        alert("⚠️ Network or server error occurred.");
+        console.error(err);
+      }
+    }
+  </script>
+</body>
+</html>
